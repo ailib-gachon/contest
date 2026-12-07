@@ -14,6 +14,7 @@ const entryFieldsQuery = 'id,team_name,title,drive_url,report_url,video_url,extr
 const scoreKeys = ['creativity', 'appropriateness', 'effectiveness', 'reproducibility'];
 const collator = new Intl.Collator('ko');
 const judgeNotice = window.createJudgeNoticePanel(get('notice-editor'));
+const rankingJudges = get('ranking-judges');
 
 let loginAttempt;
 let session;
@@ -21,6 +22,8 @@ let entries = [];
 let selected;
 let scoreEntry;
 let rankingEntry;
+let rankingJudgeIds = null;
+let completedRankingJudgeIds = [];
 let busy = false;
 let scoreRequest = 0;
 let rankRequest = 0;
@@ -41,6 +44,10 @@ function clearSession(message = '', focus = false) {
   judgeNotice.clear();
   entries = [];
   rankingEntry = undefined;
+  rankingJudgeIds = null;
+  completedRankingJudgeIds = [];
+  rankingJudges.replaceChildren();
+  get('ranking-filter').hidden = true;
   get('dashboard').hidden = true;
   get('login-panel').hidden = false;
   get('signed-in-as').textContent = '';
@@ -124,7 +131,7 @@ function credentials(activeSession) {
   return { token: activeSession.token, signal: activeSession.controller.signal };
 }
 
-async function reportError(error, activeSession, id, message) {
+async function reportError(error, activeSession, id, message, isCurrent = () => true) {
   if (activeSession !== session) return;
   if (error.status === 401) {
     clearSession('로그인 시간이 만료되었습니다. 다시 로그인해 주세요.', true);
@@ -140,7 +147,7 @@ async function reportError(error, activeSession, id, message) {
       // Keep the original operation error if the account check fails.
     }
   }
-  if (activeSession === session) status(id, message, true);
+  if (activeSession === session && isCurrent()) status(id, message, true);
 }
 
 function setBusy(value) {
@@ -398,6 +405,49 @@ function rankingTeam(entry) {
   return wrapper;
 }
 
+function renderRankingJudges(judges, entryCount) {
+  const focused = rankingJudges.contains(document.activeElement) ? document.activeElement.value : undefined;
+  const roster = judges.map((judge) => {
+    const label = document.createElement('label');
+    label.className = 'ranking-judge';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = judge.id;
+    input.checked = rankingJudgeIds === null || rankingJudgeIds.includes(judge.id);
+    const name = document.createElement('span');
+    name.textContent = judge.judge;
+    const detail = document.createElement('small');
+    const profile = window.contestJudgeScoring.profile(judge.judge_type);
+    detail.textContent = `${profile.label} · 채점 ${judge.scored}/${entryCount}건${judge.can_review ? '' : ' · 채점 권한 꺼짐'}`;
+    name.append(detail);
+    label.append(input, name);
+    return { input, label };
+  });
+  completedRankingJudgeIds = judges.filter(({ scored }) => entryCount > 0 && scored === entryCount).map(({ id }) => id);
+  get('select-completed-judges').disabled = completedRankingJudgeIds.length === 0;
+  get('ranking-filter').hidden = roster.length === 0;
+  rankingJudges.replaceChildren(...roster.map(({ label }) => label));
+  roster.find(({ input }) => input.value === focused)?.input.focus();
+}
+
+function reportRankingProgress(judges, entryCount) {
+  if (judges.length === 0) return '등록된 심사위원이 없습니다.';
+  if (entryCount === 0) return '등록된 작품이 없습니다.';
+  const included = judges.filter(({ id }) => rankingJudgeIds === null || rankingJudgeIds.includes(id));
+  if (included.length === 0) return '집계에 포함할 심사위원을 한 명 이상 선택해 주세요.';
+  const remaining = included.filter(({ scored }) => scored < entryCount).length;
+  const scope = included.length === judges.length ? '전체 집계' : '선택 집계';
+  return `${scope} · 심사위원 ${included.length}명${remaining ? ` · 전 작품 채점 대기 ${remaining}명` : ''}`;
+}
+
+function selectRankingJudges(ids) {
+  rankingJudgeIds = ids;
+  for (const checkbox of rankingJudges.querySelectorAll('input')) {
+    checkbox.checked = ids === null || ids.includes(checkbox.value);
+  }
+  loadRankings();
+}
+
 async function loadRankings() {
   if (!session) return;
   const activeSession = session;
@@ -406,22 +456,35 @@ async function loadRankings() {
   get('ranking-weight-note').hidden = true;
   status('rankings-status', '순위를 불러오는 중입니다…');
   try {
-    const response = await request('/rest/v1/rpc/contest_manager_typed_rankings', credentials(activeSession));
-    const rankings = await response.json();
+    const response = await request('/rest/v1/rpc/contest_manager_ranking_selection', {
+      ...credentials(activeSession), method: 'POST', body: { p_judge_ids: rankingJudgeIds }
+    });
+    const { judges, rankings, entry_count: entryCount } = await response.json();
     if (activeSession !== session || sequence !== rankRequest) return;
-    get('ranking-weight-note').hidden = rankings.length === 0;
-    get('ranking-average-label').textContent = '가중 총점 평균 / 100';
-    renderTable('rankings', rankings.map((row) => [
+    const removed = rankingJudgeIds?.some((id) => !judges.some((judge) => judge.id === id));
+    renderRankingJudges(judges, entryCount);
+    if (removed) {
+      rankingJudgeIds = rankingJudgeIds.filter((id) => judges.some((judge) => judge.id === id));
+      rankingEntry = undefined;
+      if (!get('rankings-panel').hidden) showScores(undefined);
+      status('rankings-status', '심사위원 명단이 변경되었습니다. 집계 대상을 확인하고 순위를 새로고침해 주세요.');
+      return;
+    }
+    const rows = judges.length ? rankings : [];
+    get('ranking-weight-note').hidden = rows.length === 0;
+    renderTable('rankings', rows.map((row) => [
       row.rank, rankingTeam(row), `${row.scored} / ${row.expected}`,
       row.average, row.total, tieDetails(row)
     ]));
     if (!get('rankings-panel').hidden && rankingEntry) {
-      rankingEntry = rankings.find(({ id }) => id === rankingEntry.id);
+      rankingEntry = rows.find(({ id }) => id === rankingEntry.id);
       showScores(rankingEntry);
     }
-    status('rankings-status', rankings.length ? '' : '등록된 작품이 없습니다.');
+    status('rankings-status', reportRankingProgress(judges, entryCount));
   } catch (error) {
-    if (sequence === rankRequest) await reportError(error, activeSession, 'rankings-status', '순위를 불러오지 못했습니다.');
+    if (sequence !== rankRequest) return;
+    const message = error.code === 'PGRST202' ? '심사위원 선택 기능을 사용하려면 집계 설정을 업데이트해 주세요.' : '순위를 불러오지 못했습니다.';
+    await reportError(error, activeSession, 'rankings-status', message, () => sequence === rankRequest);
   }
 }
 
@@ -432,6 +495,13 @@ entrySelect.addEventListener('change', () => {
 get('reload-entries').addEventListener('click', () => { if (allowDiscard()) loadEntries(); });
 get('reload-scores').addEventListener('click', loadScores);
 get('reload-rankings').addEventListener('click', loadRankings);
+get('select-all-judges').addEventListener('click', () => selectRankingJudges(null));
+get('select-completed-judges').addEventListener('click', () => selectRankingJudges(completedRankingJudgeIds));
+get('clear-judge-selection').addEventListener('click', () => selectRankingJudges([]));
+rankingJudges.addEventListener('change', () => {
+  rankingJudgeIds = Array.from(rankingJudges.querySelectorAll('input:checked'), ({ value }) => value);
+  loadRankings();
+});
 get('entries-tab').addEventListener('click', () => showPanel('entries'));
 get('rankings-tab').addEventListener('click', () => {
   showPanel('rankings');
