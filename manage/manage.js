@@ -12,9 +12,11 @@ const fieldIds = {
 const videoInput = get('video-urls');
 const entryFieldsQuery = 'id,team_name,title,drive_url,report_url,video_url,extra_video_urls,revision';
 const scoreKeys = ['creativity', 'appropriateness', 'effectiveness', 'reproducibility'];
+const scoreLabels = ['창의성·독창성', 'AI 활용의 적절성', '문제해결 효과성', '재현성·확산성'];
 const collator = new Intl.Collator('ko');
 const judgeNotice = window.createJudgeNoticePanel(get('notice-editor'));
 const rankingJudges = get('ranking-judges');
+const downloadRankingReviews = get('download-ranking-reviews');
 
 let loginAttempt;
 let session;
@@ -24,6 +26,8 @@ let scoreEntry;
 let rankingEntry;
 let rankingJudgeIds = null;
 let completedRankingJudgeIds = [];
+let rankingReviewsReady = false;
+let downloadingRankingReviews = false;
 let busy = false;
 let scoreRequest = 0;
 let rankRequest = 0;
@@ -46,6 +50,9 @@ function clearSession(message = '', focus = false) {
   rankingEntry = undefined;
   rankingJudgeIds = null;
   completedRankingJudgeIds = [];
+  rankingReviewsReady = false;
+  downloadingRankingReviews = false;
+  downloadRankingReviews.disabled = true;
   rankingJudges.replaceChildren();
   get('ranking-filter').hidden = true;
   get('dashboard').hidden = true;
@@ -60,6 +67,7 @@ function clearSession(message = '', focus = false) {
   get('ranking-weight-note').hidden = true;
   status('entries-status');
   status('rankings-status');
+  status('ranking-download-status');
   setBusy(false);
   status('login-status', configured ? message : '관리자 로그인 설정을 확인해 주세요.');
   if (focus) get('email').focus();
@@ -448,10 +456,89 @@ function selectRankingJudges(ids) {
   loadRankings();
 }
 
+function checkedRankingJudgeIds() {
+  return Array.from(rankingJudges.querySelectorAll('input:checked'), ({ value }) => value);
+}
+
+function csvCell(value) {
+  if (value == null) return '';
+  if (typeof value === 'number') return String(value);
+  const content = String(value);
+  // Excel can interpret text cells as formulas even when the CSV quotes them.
+  const prefix = /^(?:[\s\u0000-\u001f\u200b-\u200f\ufeff]*[=+\-@＝＋－＠]|[\t\r\n])/u.test(content) ? "'" : '';
+  return `"${prefix}${content.replaceAll('"', '""')}"`;
+}
+
+function saveReviewsCsv(reviews) {
+  const headers = [
+    '팀명', '작품명', '심사위원', '심사위원 유형', '채점 상태',
+    ...scoreLabels.map((label) => `${label} 원점수`), '원점수 총점',
+    ...scoreLabels.map((label) => `${label} 가중 점수`), '가중 총점', '심사평'
+  ];
+  const rows = reviews.map((review) => {
+    const profile = window.contestJudgeScoring.profile(review.judge_type);
+    return [
+      review.team_name, review.title, review.judge,
+      `${profile.label}${review.converted ? ' · 이전 배점에서 환산' : ''}`,
+      review.total == null ? '미채점' : '채점 완료',
+      ...scoreKeys.map((key) => review[key]), review.total,
+      ...scoreKeys.map((key) => review[`weighted_${key}`]), review.weighted_total, review.review_comment
+    ];
+  });
+  const csv = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff', csv, '\r\n'], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  link.href = url;
+  link.download = `공모전_심사점수_심사평_${date}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+async function loadRankingReviews() {
+  if (!session || downloadRankingReviews.disabled) return;
+  const activeSession = session;
+  const sequence = rankRequest;
+  const isCurrent = () => activeSession === session && sequence === rankRequest;
+  const judgeIds = checkedRankingJudgeIds();
+  if (judgeIds.length === 0) return;
+
+  downloadingRankingReviews = true;
+  downloadRankingReviews.disabled = true;
+  status('ranking-download-status', '점수와 심사평을 불러오는 중입니다…');
+  try {
+    const response = await request('/rest/v1/rpc/contest_manager_selected_reviews', {
+      ...credentials(activeSession), method: 'POST', body: { p_judge_ids: judgeIds }
+    });
+    const reviews = await response.json();
+    if (!isCurrent()) return;
+    if (!reviews.length) {
+      status('ranking-download-status', '내려받을 작품이 없습니다. 순위를 새로고침해 주세요.');
+      return;
+    }
+    saveReviewsCsv(reviews);
+    status('ranking-download-status', `심사위원 ${judgeIds.length}명의 점수와 심사평을 CSV로 내려받았습니다.`);
+  } catch (error) {
+    if (!isCurrent()) return;
+    const message = error.code === '22023' ? '심사위원 명단이 변경되었습니다. 순위를 새로고침해 주세요.' : '점수와 심사평을 내려받지 못했습니다.';
+    await reportError(error, activeSession, 'ranking-download-status', message, isCurrent);
+  } finally {
+    if (activeSession === session) {
+      downloadingRankingReviews = false;
+      downloadRankingReviews.disabled = !rankingReviewsReady;
+    }
+  }
+}
+
 async function loadRankings() {
   if (!session) return;
   const activeSession = session;
   const sequence = ++rankRequest;
+  rankingReviewsReady = false;
+  downloadRankingReviews.disabled = true;
+  status('ranking-download-status');
   clearTable('rankings');
   get('ranking-weight-note').hidden = true;
   status('rankings-status', '순위를 불러오는 중입니다…');
@@ -471,6 +558,8 @@ async function loadRankings() {
       return;
     }
     const rows = judges.length ? rankings : [];
+    rankingReviewsReady = rows.length > 0;
+    downloadRankingReviews.disabled = !rankingReviewsReady || downloadingRankingReviews;
     get('ranking-weight-note').hidden = rows.length === 0;
     renderTable('rankings', rows.map((row) => [
       row.rank, rankingTeam(row), `${row.scored} / ${row.expected}`,
@@ -498,8 +587,9 @@ get('reload-rankings').addEventListener('click', loadRankings);
 get('select-all-judges').addEventListener('click', () => selectRankingJudges(null));
 get('select-completed-judges').addEventListener('click', () => selectRankingJudges(completedRankingJudgeIds));
 get('clear-judge-selection').addEventListener('click', () => selectRankingJudges([]));
+downloadRankingReviews.addEventListener('click', loadRankingReviews);
 rankingJudges.addEventListener('change', () => {
-  rankingJudgeIds = Array.from(rankingJudges.querySelectorAll('input:checked'), ({ value }) => value);
+  rankingJudgeIds = checkedRankingJudgeIds();
   loadRankings();
 });
 get('entries-tab').addEventListener('click', () => showPanel('entries'));

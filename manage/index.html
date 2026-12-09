@@ -17,7 +17,7 @@
   <script src="../admin/judge-notices.js?v=judge-notices" defer></script>
   <script src="../admin/score-comments.js?v=score-comments" defer></script>
   <script src="../admin/judge-scoring.js?v=judge-weights" defer></script>
-  <script src="./manage.js?v=ranking-judges" defer></script>
+  <script src="./manage.js?v=review-export" defer></script>
 </head>
 <body class="review">
   <a class="skip-link" href="#main">본문 바로가기</a>
@@ -122,8 +122,10 @@
               <button id="select-all-judges" class="button review-secondary compact" type="button">전체 선택</button>
               <button id="select-completed-judges" class="button review-secondary compact" type="button">채점 완료자 선택</button>
               <button id="clear-judge-selection" class="button review-secondary compact" type="button">전체 해제</button>
+              <button id="download-ranking-reviews" class="button blue-button compact" type="button" disabled>점수·심사평 CSV 다운로드</button>
             </div>
             <div id="ranking-judges" class="ranking-judges"></div>
+            <p id="ranking-download-status" class="review-status" role="status"></p>
           </fieldset>
           <p id="rankings-status" class="review-status" role="status"></p>
           <p id="ranking-weight-note" class="review-status" hidden>선택한 심사위원의 가중 총점(100점 만점)을 동일 비중으로 평균 냅니다.</p>
