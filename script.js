@@ -57,6 +57,29 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) updateStatus();
 });
 
+function showResultNotice() {
+  const notice = document.querySelector('#result-notice');
+  const announcement = document.querySelector('.timeline [data-announcement]');
+  const end = Date.parse(announcement?.dataset.end);
+  if (typeof notice?.showModal !== 'function' || !(Date.now() < end)) return;
+
+  const key = `contest-result-notice:${announcement.dataset.start}`;
+  try {
+    if (sessionStorage.getItem(key) === 'dismissed') return;
+  } catch {
+    // The announcement still works when storage is blocked.
+  }
+  notice.addEventListener('close', () => {
+    try {
+      sessionStorage.setItem(key, 'dismissed');
+    } catch {
+      // Closing the dialog does not require storage.
+    }
+  }, { once: true });
+  notice.showModal();
+}
+showResultNotice();
+
 const copyButton = document.querySelector('#copy-email');
 const copyStatus = document.querySelector('#copy-status');
 copyButton.hidden = false;

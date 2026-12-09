@@ -22,3 +22,68 @@ a.download-card{transition:border-color .2s ease,background .2s ease}a.download-
 
 .timeline li{transition:background .2s ease,border-color .2s ease}.timeline-date,.timeline h3{transition:color .2s ease}
 @media(hover:hover){.timeline li:hover{background:#f3f8ff;border-top-color:var(--blue)}.timeline li:hover .timeline-date,.timeline li:hover h3{color:var(--blue)}}
+
+.result-notice:not([open]) {
+  display: none;
+}
+
+html:has(.result-notice[open]) {
+  overflow: hidden;
+}
+
+.result-notice {
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: clamp(20px, 5vw, 32px);
+  overflow: auto;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-top: 5px solid var(--blue);
+  border-radius: var(--radius);
+  box-shadow: 0 20px 70px #10244840;
+}
+
+.result-notice::backdrop {
+  background: #102448b3;
+}
+
+.result-notice h2 {
+  margin-bottom: 12px;
+  color: var(--navy);
+  font-size: clamp(1.45rem, 5vw, 1.85rem);
+}
+
+.result-notice p {
+  color: var(--muted);
+}
+
+.result-notice .result-notice-date {
+  display: grid;
+  gap: 3px;
+  margin-block: 16px;
+  padding: 12px 16px;
+  color: var(--blue);
+  background: #edf5ff;
+  border-radius: 10px;
+}
+
+.result-notice-date span {
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.result-notice-date time {
+  font-size: clamp(1.2rem, 4.5vw, 1.55rem);
+  font-weight: 800;
+}
+
+.result-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+@media print {
+  .result-notice { display: none; }
+}
