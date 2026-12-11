@@ -56,9 +56,10 @@ html:has(.result-notice[open]) {
 
 .result-notice p {
   color: var(--muted);
+  white-space: pre-line;
 }
 
-.result-notice .result-notice-date {
+.result-notice .result-notice-highlight {
   display: grid;
   gap: 3px;
   margin-block: 16px;
@@ -68,12 +69,12 @@ html:has(.result-notice[open]) {
   border-radius: 10px;
 }
 
-.result-notice-date span {
+.result-notice-highlight span {
   font-size: .875rem;
   font-weight: 700;
 }
 
-.result-notice-date time {
+.result-notice-highlight strong {
   font-size: clamp(1.2rem, 4.5vw, 1.55rem);
   font-weight: 800;
 }

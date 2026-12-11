@@ -57,18 +57,41 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) updateStatus();
 });
 
-function showResultNotice() {
+async function showResultNotice() {
   const notice = document.querySelector('#result-notice');
-  const announcement = document.querySelector('.timeline [data-announcement]');
-  const end = Date.parse(announcement?.dataset.end);
-  if (typeof notice?.showModal !== 'function' || !(Date.now() < end)) return;
+  const { projectUrl, publishableKey } = window.contestAdminConfig ?? {};
+  if (typeof notice?.showModal !== 'function' || !projectUrl || !publishableKey) return;
 
-  const key = `contest-result-notice:${announcement.dataset.start}`;
+  let popup;
+  try {
+    const response = await fetch(`${projectUrl}/rest/v1/rpc/contest_home_popup`, {
+      headers: { apikey: publishableKey }, cache: 'no-store', credentials: 'omit', redirect: 'error'
+    });
+    if (!response.ok) return;
+    popup = await response.json();
+  } catch {
+    return;
+  }
+  if (!popup?.revision || !popup.title || !popup.body) return;
+
+  const key = `contest-home-popup:${popup.revision}`;
   try {
     if (sessionStorage.getItem(key) === 'dismissed') return;
   } catch {
     // The announcement still works when storage is blocked.
   }
+  for (const [id, text] of Object.entries({
+    'result-notice-title': popup.title,
+    'result-notice-copy': popup.body,
+    'result-notice-highlight-label': popup.highlight_label,
+    'result-notice-highlight-text': popup.highlight,
+    'result-notice-detail': popup.detail
+  })) {
+    const element = document.getElementById(id);
+    element.textContent = text ?? '';
+    element.hidden = !text;
+  }
+  document.getElementById('result-notice-highlight').hidden = !popup.highlight;
   notice.addEventListener('close', () => {
     try {
       sessionStorage.setItem(key, 'dismissed');

@@ -25,19 +25,20 @@
   <meta name="theme-color" content="#103e8c">
   <meta name="description" content="2026학년도 가천대학교 생성형 AI 활용 사례 공모전. 학습·연구·업무에서 직접 경험한 AI 활용 사례를 공유해 주세요. 11월 2일부터 11월 23일까지 이메일 접수.">
   <title>2026 가천대학교 생성형 AI 활용 사례 공모전</title>
-  <link rel="stylesheet" href="./styles.css?v=20261209-result-notice">
-  <script src="./script.js?v=20261209-result-notice" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=20261211-home-popup">
+  <script src="./admin/config.js" defer></script>
+  <script src="./script.js?v=20261211-home-popup" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">본문 바로가기</a>
-<dialog class="result-notice" id="result-notice" aria-labelledby="result-notice-title" aria-describedby="result-notice-copy result-notice-date">
-  <h2 id="result-notice-title">결과 발표 연기 안내</h2>
-  <p id="result-notice-copy">심사 일정이 지연되어 12월 9일(수) 예정이었던 공모전 결과 발표를 아래와 같이 연기합니다.</p>
-  <p class="result-notice-date" id="result-notice-date">
-    <span>변경된 발표일</span>
-    <time datetime="2026-12-11">2026년 12월 11일(금)</time>
+<dialog class="result-notice" id="result-notice" aria-labelledby="result-notice-title" aria-describedby="result-notice-copy result-notice-highlight result-notice-detail">
+  <h2 id="result-notice-title"></h2>
+  <p id="result-notice-copy"></p>
+  <p class="result-notice-highlight" id="result-notice-highlight" hidden>
+    <span id="result-notice-highlight-label" hidden></span>
+    <strong id="result-notice-highlight-text"></strong>
   </p>
-  <p>결과는 중앙도서관 홈페이지 공지와 개별 안내를 통해 확인하실 수 있습니다.</p>
+  <p id="result-notice-detail" hidden></p>
   <form method="dialog" class="result-notice-actions">
     <button type="submit" class="button blue-button" autofocus>닫기</button>
   </form>
