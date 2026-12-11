@@ -17,6 +17,7 @@ const collator = new Intl.Collator('ko');
 const judgeNotice = window.createJudgeNoticePanel(get('notice-editor'));
 const rankingJudges = get('ranking-judges');
 const downloadRankingReviews = get('download-ranking-reviews');
+const popupBody = get('popup-body');
 const popupFields = {
   title: 'popup-heading', body: 'popup-body', highlight_label: 'popup-highlight-label',
   highlight: 'popup-highlight', detail: 'popup-detail'
@@ -598,6 +599,7 @@ function popupEndValue() {
 
 function renderPopupSettings() {
   for (const [key, id] of Object.entries(popupFields)) get(id).value = popupSettings?.[key] ?? '';
+  renderPopupBodyPreview();
   get('popup-enabled').checked = popupSettings?.enabled ?? false;
   get('popup-ends-at').value = popupEndValue();
   let message = '';
@@ -608,6 +610,60 @@ function renderPopupSettings() {
   }
   status('popup-state', message);
 }
+
+function renderPopupBodyPreview() {
+  const preview = get('popup-body-preview');
+  const text = popupBody.value.trim();
+  if (text && window.contestPopupBody) window.contestPopupBody.render(preview, text);
+  else preview.textContent = text || '본문을 입력하면 여기에 표시됩니다.';
+}
+
+function insertPopupTable(table) {
+  const { value, maxLength, selectionStart, selectionEnd } = popupBody;
+  const before = value.slice(0, selectionStart);
+  const after = value.slice(selectionEnd);
+  const prefix = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
+  const suffix = after && !after.startsWith('\n\n') ? (after.startsWith('\n') ? '\n' : '\n\n') : '';
+  const insertion = `${prefix}${table}${suffix}`;
+  if (before.length + insertion.length + after.length > maxLength) {
+    status('popup-status', `표를 포함한 본문을 ${maxLength}자 이내로 입력해 주세요.`, true);
+    return;
+  }
+  popupBody.setRangeText(insertion, selectionStart, selectionEnd, 'end');
+  popupBody.focus();
+  renderPopupBodyPreview();
+  status('popup-status');
+}
+
+function pastedPopupTable(html) {
+  if (!html) return '';
+  // Parse detached template content. Only cell text is copied into the editor.
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const [table, extra] = template.content.querySelectorAll('table');
+  if (!table || extra) return '';
+  const rows = Array.from(table.rows, (row) => Array.from(row.cells));
+  const width = rows[0]?.length;
+  if (!width || rows.some((row) => row.length !== width || row.some((cell) => cell.colSpan !== 1 || cell.rowSpan !== 1))) return '';
+
+  const values = rows.map((row) => row.map((cell) => {
+    cell.querySelectorAll('br').forEach((lineBreak) => lineBreak.replaceWith(' '));
+    return cell.textContent.trim().replace(/[\r\n]+/g, ' ').replace(/[\\|]/g, '\\$&');
+  }));
+  values.splice(1, 0, Array(width).fill('---'));
+  return values.map((row) => `| ${row.join(' | ')} |`).join('\n');
+}
+
+get('insert-popup-table').addEventListener('click', () => {
+  insertPopupTable('| 항목 | 내용 |\n| --- | --- |\n|  |  |');
+});
+popupBody.addEventListener('input', renderPopupBodyPreview);
+popupBody.addEventListener('paste', (event) => {
+  const table = pastedPopupTable(event.clipboardData?.getData('text/html'));
+  if (!table) return;
+  event.preventDefault();
+  insertPopupTable(table);
+});
 
 function readPopupFields() {
   return Object.fromEntries(Object.entries(popupFields).map(([key, id]) => [key, get(id).value.trim()]));

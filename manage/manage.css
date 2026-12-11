@@ -75,8 +75,26 @@
   accent-color: var(--blue);
 }
 
-#popup-end-help {
+#popup-end-help, #popup-table-help {
   margin: -6px 0 12px;
+}
+
+.popup-body-preview {
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.popup-body-preview summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 700;
+}
+
+#popup-body-preview {
+  margin-top: 8px;
+  min-width: 0;
 }
 
 #video-link-help {

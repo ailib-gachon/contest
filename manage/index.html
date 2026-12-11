@@ -7,9 +7,9 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'">
   <title>공모전 관리자 | 가천대학교</title>
-  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../styles.css?v=popup-table">
   <link rel="stylesheet" href="../admin/admin.css">
-  <link rel="stylesheet" href="./manage.css?v=home-popup">
+  <link rel="stylesheet" href="./manage.css?v=popup-table">
   <link rel="stylesheet" href="../admin/judge-notices.css?v=judge-notices">
   <link rel="stylesheet" href="../admin/score-comments.css?v=score-comments">
   <script src="../admin/config.js" defer></script>
@@ -17,7 +17,8 @@
   <script src="../admin/judge-notices.js?v=judge-notices" defer></script>
   <script src="../admin/score-comments.js?v=score-comments" defer></script>
   <script src="../admin/judge-scoring.js?v=judge-weights" defer></script>
-  <script src="./manage.js?v=home-popup" defer></script>
+  <script src="../popup-body.js?v=popup-table" defer></script>
+  <script src="./manage.js?v=popup-table" defer></script>
 </head>
 <body class="review">
   <a class="skip-link" href="#main">본문 바로가기</a>
@@ -153,8 +154,16 @@
               <p id="popup-end-help" class="review-status">비워 두면 표시를 끌 때까지 게시됩니다.</p>
               <label for="popup-heading">제목</label>
               <input id="popup-heading" type="text" maxlength="100" required>
-              <label for="popup-body">본문</label>
-              <textarea id="popup-body" rows="5" maxlength="1500" required></textarea>
+              <div class="manage-toolbar">
+                <label for="popup-body">본문</label>
+                <button id="insert-popup-table" class="button review-secondary compact" type="button">표 삽입</button>
+              </div>
+              <textarea id="popup-body" rows="6" maxlength="1500" aria-describedby="popup-table-help" required></textarea>
+              <p id="popup-table-help" class="review-status">마크다운 표나 엑셀에서 복사한 표를 붙여넣을 수 있습니다.</p>
+              <details class="popup-body-preview">
+                <summary>본문 미리보기</summary>
+                <div id="popup-body-preview" class="result-notice-body"></div>
+              </details>
               <label for="popup-highlight-label">강조 항목 이름 (선택)</label>
               <input id="popup-highlight-label" type="text" maxlength="60" placeholder="예: 변경된 발표일">
               <label for="popup-highlight">강조 문구 (선택)</label>
