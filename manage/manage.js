@@ -17,6 +17,14 @@ const collator = new Intl.Collator('ko');
 const judgeNotice = window.createJudgeNoticePanel(get('notice-editor'));
 const rankingJudges = get('ranking-judges');
 const downloadRankingReviews = get('download-ranking-reviews');
+const popupFields = {
+  title: 'popup-heading', body: 'popup-body', highlight_label: 'popup-highlight-label',
+  highlight: 'popup-highlight', detail: 'popup-detail'
+};
+const popupTime = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
 
 let loginAttempt;
 let session;
@@ -31,6 +39,8 @@ let downloadingRankingReviews = false;
 let busy = false;
 let scoreRequest = 0;
 let rankRequest = 0;
+let popupSettings;
+let popupBusy = false;
 
 function status(id, message = '', error = false) {
   get(id).textContent = message;
@@ -50,6 +60,10 @@ function clearSession(message = '', focus = false) {
   rankingEntry = undefined;
   rankingJudgeIds = null;
   completedRankingJudgeIds = [];
+  popupSettings = undefined;
+  setPopupBusy(false);
+  renderPopupSettings();
+  status('popup-status');
   rankingReviewsReady = false;
   downloadingRankingReviews = false;
   downloadRankingReviews.disabled = true;
@@ -160,17 +174,17 @@ async function reportError(error, activeSession, id, message, isCurrent = () => 
 
 function setBusy(value) {
   busy = value;
-  for (const id of ['entry-select', 'entry-fields', 'reload-entries', 'entries-tab', 'rankings-tab', 'sign-out']) {
+  for (const id of ['entry-select', 'entry-fields', 'reload-entries', 'entries-tab', 'rankings-tab', 'popup-tab', 'sign-out']) {
     get(id).disabled = value;
   }
 }
 
 function showPanel(name) {
-  for (const panel of ['entries', 'rankings']) {
+  for (const panel of ['entries', 'rankings', 'popup']) {
     get(`${panel}-panel`).hidden = panel !== name;
     get(`${panel}-tab`).setAttribute('aria-pressed', String(panel === name));
   }
-  get(`${name}-score-slot`).append(get('scores-panel'));
+  get(`${name}-score-slot`)?.append(get('scores-panel'));
   showScores(name === 'entries' ? selected : undefined);
 }
 
@@ -211,8 +225,9 @@ function hasChanges() {
     Object.entries(readForm()).some(([key, value]) => value !== (selected?.[key] ?? ''));
 }
 
-function allowDiscard() {
-  return judgeNotice.canLeave() && (!hasChanges() || window.confirm('저장하지 않은 변경사항을 버리시겠습니까?'));
+function allowDiscard(includePopup = false) {
+  const unsaved = hasChanges() || (includePopup && hasPopupChanges());
+  return judgeNotice.canLeave() && (!unsaved || window.confirm('저장하지 않은 변경사항을 버리시겠습니까?'));
 }
 
 async function loadEntries() {
@@ -577,6 +592,87 @@ async function loadRankings() {
   }
 }
 
+function popupEndValue() {
+  return popupSettings?.ends_at ? popupTime.format(new Date(popupSettings.ends_at)).replace(' ', 'T') : '';
+}
+
+function renderPopupSettings() {
+  for (const [key, id] of Object.entries(popupFields)) get(id).value = popupSettings?.[key] ?? '';
+  get('popup-enabled').checked = popupSettings?.enabled ?? false;
+  get('popup-ends-at').value = popupEndValue();
+  let message = '';
+  if (popupSettings) {
+    if (!popupSettings.enabled) message = '현재 비공개';
+    else if (popupSettings.ends_at && Date.parse(popupSettings.ends_at) <= Date.now()) message = '현재 표시 종료';
+    else message = '현재 공개 중';
+  }
+  status('popup-state', message);
+}
+
+function readPopupFields() {
+  return Object.fromEntries(Object.entries(popupFields).map(([key, id]) => [key, get(id).value.trim()]));
+}
+
+function hasPopupChanges() {
+  return Boolean(popupSettings && (get('popup-enabled').checked !== popupSettings.enabled ||
+    get('popup-ends-at').value !== popupEndValue() ||
+    Object.entries(readPopupFields()).some(([key, value]) => value !== popupSettings[key])));
+}
+
+function setPopupBusy(value) {
+  popupBusy = value;
+  get('popup-fields').disabled = value || !popupSettings;
+  get('reload-popup').disabled = value;
+}
+
+async function requestPopup(body) {
+  if (!session || popupBusy) return;
+  const activeSession = session;
+  const operation = body ? '저장' : '불러오기';
+  setPopupBusy(true);
+  status('popup-status', `팝업 설정 ${operation} 중…`);
+  try {
+    const path = body ? 'contest_manager_save_home_popup' : 'contest_manager_home_popup';
+    const response = await request(`/rest/v1/rpc/${path}`, {
+      ...credentials(activeSession), method: body ? 'POST' : 'GET', body
+    });
+    const settings = await response.json();
+    if (activeSession !== session) return;
+    if (!settings?.revision) throw new Error('Missing popup settings');
+    popupSettings = settings;
+    renderPopupSettings();
+    status('popup-status', body ? '팝업 설정을 저장했습니다. 방문자가 페이지를 열거나 새로고침하면 반영됩니다.' : '');
+  } catch (error) {
+    let message = `팝업 설정 ${operation}에 실패했습니다.`;
+    if (error.status === 409) message = '다른 곳에서 설정이 변경되었습니다. 입력 내용을 복사한 뒤 설정을 새로고침해 주세요.';
+    if (error.code === '22023') message = '표시 종료 시각은 현재보다 이후로 입력하거나 비워 주세요.';
+    await reportError(error, activeSession, 'popup-status', message);
+  } finally {
+    if (activeSession === session) setPopupBusy(false);
+  }
+}
+
+get('popup-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!popupSettings || popupBusy || !get('popup-form').reportValidity()) return;
+  if (!hasPopupChanges()) {
+    status('popup-status', '변경사항이 없습니다.');
+    return;
+  }
+  const fields = readPopupFields();
+  if (!fields.title || !fields.body) {
+    status('popup-status', '제목과 본문을 입력해 주세요.', true);
+    return;
+  }
+  const end = get('popup-ends-at').value;
+  requestPopup({
+    ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [`p_${key}`, value])),
+    p_revision: popupSettings.revision,
+    p_enabled: get('popup-enabled').checked,
+    p_ends_at: end ? `${end}:00+09:00` : null
+  });
+});
+
 entrySelect.addEventListener('change', () => {
   if (allowDiscard()) showEntry(entries.find(({ id }) => id === entrySelect.value));
   else entrySelect.value = selected?.id ?? '';
@@ -597,14 +693,22 @@ get('rankings-tab').addEventListener('click', () => {
   showPanel('rankings');
   loadRankings();
 });
+get('popup-tab').addEventListener('click', () => {
+  showPanel('popup');
+  get('popup-title').focus();
+  if (!popupSettings) requestPopup();
+});
+get('reload-popup').addEventListener('click', () => {
+  if (!hasPopupChanges() || window.confirm('저장하지 않은 팝업 변경사항을 버리시겠습니까?')) requestPopup();
+});
 get('sign-out').addEventListener('click', () => {
-  if (!allowDiscard()) return;
+  if (!allowDiscard(true)) return;
   const token = session?.token;
   clearSession('로그아웃했습니다.', true);
   if (token) revokeSession(token);
 });
 window.addEventListener('beforeunload', (event) => {
-  if (session && hasChanges()) {
+  if (session && (hasChanges() || hasPopupChanges())) {
     event.preventDefault();
     event.returnValue = '';
   }

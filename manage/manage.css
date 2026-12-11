@@ -33,7 +33,7 @@
   margin-top: 20px;
 }
 
-.manage-layout fieldset {
+:is(.manage-layout, .popup-form) fieldset {
   margin: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -41,12 +41,12 @@
   min-inline-size: 0;
 }
 
-.manage-layout label, .manage-layout legend {
+:is(.manage-layout, .popup-form) label, :is(.manage-layout, .popup-form) legend {
   font-weight: 700;
   font-size: .9rem;
 }
 
-.manage-layout input, .manage-layout select, .manage-layout textarea {
+.manage-layout :is(input, select, textarea), .popup-form :is(input:not([type="checkbox"]), textarea) {
   display: block;
   width: 100%;
   min-height: 44px;
@@ -57,6 +57,26 @@
   border-radius: 7px;
   font: inherit;
   color: var(--ink);
+}
+
+.popup-form {
+  margin-top: 16px;
+}
+
+.popup-form .popup-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-bottom: 8px;
+}
+
+.popup-form input[type="checkbox"] {
+  accent-color: var(--blue);
+}
+
+#popup-end-help {
+  margin: -6px 0 12px;
 }
 
 #video-link-help {
