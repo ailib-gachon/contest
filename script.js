@@ -82,7 +82,6 @@ async function showResultNotice() {
   }
   for (const [id, text] of Object.entries({
     'result-notice-title': popup.title,
-    'result-notice-copy': popup.body,
     'result-notice-highlight-label': popup.highlight_label,
     'result-notice-highlight-text': popup.highlight,
     'result-notice-detail': popup.detail
@@ -91,6 +90,11 @@ async function showResultNotice() {
     element.textContent = text ?? '';
     element.hidden = !text;
   }
+  const body = document.getElementById('result-notice-copy');
+  // Fall back to plain text if the formatter fails to load.
+  if (window.contestPopupBody) window.contestPopupBody.render(body, popup.body);
+  else body.textContent = popup.body;
+  notice.classList.toggle('has-popup-table', Boolean(body.querySelector('table')));
   document.getElementById('result-notice-highlight').hidden = !popup.highlight;
   notice.addEventListener('close', () => {
     try {

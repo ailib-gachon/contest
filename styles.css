@@ -48,16 +48,60 @@ html:has(.result-notice[open]) {
   background: #102448b3;
 }
 
+.result-notice.has-popup-table {
+  width: min(800px, calc(100% - 32px));
+}
+
 .result-notice h2 {
   margin-bottom: 12px;
   color: var(--navy);
   font-size: clamp(1.45rem, 5vw, 1.85rem);
 }
 
-.result-notice p {
+.result-notice p, .result-notice-body {
   color: var(--muted);
   white-space: pre-line;
 }
+
+.result-notice-body > * + * {
+  margin-top: 12px;
+}
+
+.result-notice-body + #result-notice-detail {
+  margin-top: 12px;
+}
+
+.popup-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.popup-table-scroll:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.popup-table {
+  width: 100%;
+  min-width: max-content;
+  border-collapse: collapse;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  font-size: .9rem;
+}
+
+.popup-table th, .popup-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.popup-table th { background: var(--tint); }
+.popup-table tbody tr:last-child td { border-bottom: 0; }
+.popup-table [data-align="center"] { text-align: center; }
+.popup-table [data-align="right"] { text-align: right; }
 
 .result-notice .result-notice-highlight {
   display: grid;
